@@ -1481,7 +1481,31 @@ function pane(slot, list, seq, ctx, own, nSaved, k0) {
   let raf = 0, lastS = 0, invT = 0;
   // --inv (độ dày nét ký hiệu) đổi là trình duyệt phải vẽ lại cả ô (~800 trang lân cận) → chỉ đổi khi đã ngừng zoom, tránh chớp
   const setInv = () => { invT = 0; if (v.s !== lastS) { lastS = v.s; inner.style.setProperty("--inv", (1 / v.s).toFixed(4)); } };
-  const ap = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; inner.style.transform = `translate3d(${v.x}px,${v.y}px,0) scale(${v.s})`; if (v.s !== lastS) { if (!lastS) setInv(); else { clearTimeout(invT); invT = setTimeout(setInv, 200); } } if (nbs.length) nbLazy(); }); };
+  /* bản nét theo vùng đang xem: ảnh nền của ô chỉ ~2600 px nên phóng to là mờ → ngừng zoom/pan 250 ms thì vẽ lại
+     đúng phần trang PDF đang thấy, bằng đúng số điểm ảnh màn hình (đặt đè lên ảnh nền, dưới ký hiệu) */
+  let hiCv = null, hiT = 0, hiJob = 0, hiTask = null;
+  const hiDrop = () => { hiJob++; if (hiTask) { try { hiTask.cancel(); } catch (e) {} hiTask = null; } if (hiCv) { hiCv.remove(); hiCv = null; } };
+  const hiRender = async () => {
+    const d = cur(), doc = d && board.docs[d.doc]; if (!doc || doc.kind !== "pdf" || !inner.isConnected || seq !== picSeq) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), W = body.clientWidth, H = body.clientHeight, s0 = v.s, ox = v.x, oy = v.y;
+    const x0 = Math.max(0, -ox / s0), y0 = Math.max(0, -oy / s0), x1 = Math.min(natW, (W - ox) / s0), y1 = Math.min(natH, (H - oy) / s0);
+    if (x1 - x0 < 2 || y1 - y0 < 2) return;
+    const job = ++hiJob; if (hiTask) { try { hiTask.cancel(); } catch (e) {} hiTask = null; }
+    try {
+      const pdf = await getPdf(d.doc), pg = await pdf.getPage(d.page), v0 = pg.getViewport({ scale: 1 });
+      if (job !== hiJob) return;
+      const f = s0 * dpr, vp2 = pg.getViewport({ scale: (natW / v0.width) * f, offsetX: -x0 * f, offsetY: -y0 * f });
+      const cv = document.createElement("canvas"); cv.width = Math.ceil((x1 - x0) * f); cv.height = Math.ceil((y1 - y0) * f);
+      const c2 = cv.getContext("2d"); c2.fillStyle = "#fff"; c2.fillRect(0, 0, cv.width, cv.height);
+      hiTask = pg.render({ canvasContext: c2, viewport: vp2 }); await hiTask.promise; hiTask = null;
+      if (job !== hiJob || cur() !== d || !inner.isConnected) return;
+      cv.className = "pwhi"; Object.assign(cv.style, { left: x0 + "px", top: y0 + "px", width: cv.width / f + "px", height: cv.height / f + "px" });
+      const base = inner.querySelector(".pwimg"); if (!base) return;
+      if (hiCv) hiCv.remove(); base.after(cv); hiCv = cv;
+    } catch (e) { if (!/cancel/i.test(e.message || e.name || "")) console.warn("ô – bản nét:", e); }
+  };
+  const hiSched = () => { clearTimeout(hiT); hiT = setTimeout(hiRender, 250); };
+  const ap = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; inner.style.transform = `translate3d(${v.x}px,${v.y}px,0) scale(${v.s})`; if (v.s !== lastS) { if (!lastS) setInv(); else { clearTimeout(invT); invT = setTimeout(setInv, 200); } } if (nbs.length) nbLazy(); hiSched(); }); };
   const fitBox = (bx, mode) => {
     const W = body.clientWidth || 400, H = body.clientHeight || 260; let x0 = 0, y0 = 0, x1 = 1, y1 = 1;
     if (bx && bx.length) { x0 = Math.min(...bx.map((b) => b[0])); y0 = Math.min(...bx.map((b) => b[1])); x1 = Math.max(...bx.map((b) => b[2])); y1 = Math.max(...bx.map((b) => b[3])); }
@@ -1504,7 +1528,7 @@ function pane(slot, list, seq, ctx, own, nSaved, k0) {
     const many = list.length > 1; prev.style.display = next.style.display = t.style.display = many ? "" : "none";
     if (!list.length) { go.style.display = dl.style.display = "none"; inner.innerHTML = ""; inner.style.transform = ""; inner.appendChild(el("div", "pwload wrap", canWrite ? "Ô trống. Bấm ＋ rồi kéo khung trên bố cục gốc để thêm hình vào ô này." : "Ô trống.")); return; }
     const d = cur(); go.style.display = ""; t.textContent = k + 1 + "/" + list.length; prev.disabled = k === 0; next.disabled = k === list.length - 1;
-    inner.innerHTML = ""; inner.style.transform = ""; inner.appendChild(el("div", "pwload", "Đang tải hình…"));
+    hiDrop(); inner.innerHTML = ""; inner.style.transform = ""; inner.appendChild(el("div", "pwload", "Đang tải hình…"));
     let node, upgrade = false;
     try {
       const doc = board.docs[d.doc];

@@ -14,7 +14,7 @@
 - Phạm vi NEM: chỉ các hạng mục có số note trên phối cảnh (1, 2, E2, E3, E4…; GF3/GF4 thêm sơn tường 18/19). Ký hiệu trên layout là của đơn vị thiết kế. Toilet làm WBS riêng sau.
 
 ## 2. App Project Board / INFOR
-- Repo: https://github.com/vinhluong98-ops/INFOR-SAN-BAY-DA-NANG (bản cũ: `INFOR`). App chạy GitHub Pages, đọc dữ liệu từ `_BOARD` trên Drive, đăng nhập Google.
+- Repo: https://github.com/vinhluong98-ops/VL-PROJECTS-INFOR (từ 16/12/2026; trước đó `INFOR-SAN-BAY-DA-NANG`, cũ hơn nữa `INFOR`). App chạy GitHub Pages, đọc dữ liệu từ `_BOARD` trên Drive, đăng nhập Google.
 - Có tab WBS: khu → gói → nhóm → hạng mục; 3 ô crop (phối cảnh | layout | SPEC), lớp mark, sửa inline, tìm-thay ⇄, 📌 lưu crop, kéo thả cấu trúc; người xem chỉ được ghi chú + vẽ cloud.
 - Cách làm việc: chỉnh nhỏ tự làm trên app, ghi lại các điểm cần sửa rồi gửi Claude sửa theo **đợt**; thao tác hàng loạt nhờ Claude.
 - Đã xuất `03-OUTCOMING\SBDN_Items checklist_cong truong.pdf` (A3, checklist hạng mục từng khu trừ Gate 10).

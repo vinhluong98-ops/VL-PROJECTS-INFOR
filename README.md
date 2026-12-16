@@ -2,6 +2,8 @@
 
 Bảng xem tài liệu dự án từ Google Drive: trang PDF dàn theo nhóm, ô link mở file gốc (DWG, Excel…), tìm kiếm toàn văn (kể cả bản scan đã OCR), ghi chú dùng chung cho cả nhóm.
 
+App: https://vinhluong98-ops.github.io/VL-PROJECTS-INFOR/
+
 Một app dùng chung cho mọi dự án: mỗi dự án là một thư mục Drive có `_BOARD/` riêng, mở bằng link `?folder=<ID thư mục>` hoặc chọn ở ô chọn dự án trên thanh trên cùng (trình duyệt nhớ các dự án đã mở). Sửa app một lần là mọi dự án đều có.
 
 ## Cách hoạt động

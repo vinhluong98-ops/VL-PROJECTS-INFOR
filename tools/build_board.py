@@ -14,7 +14,12 @@ from PIL import Image
 
 Image.MAX_IMAGE_PIXELS = None
 BOARD = "_BOARD"
-SKIP_EXT = {".ini", ".dwl", ".dwl2", ".bak", ".tmp", ".lnk", ".db", ".log"}
+SKIP_EXT = {".ini", ".dwl", ".dwl2", ".bak", ".tmp", ".lnk", ".db", ".log",
+            # rac kem bo CAD / SketchUp: font, cau hinh in, sheet set, file sao luu
+            ".ttf", ".shx", ".ctb", ".stb", ".pc3", ".pmp", ".fmp", ".dwt", ".dst", ".ds$", ".skb", ".sv$"}
+# ghi chu trong PDF (comment cua CDT / tu van): doc chu de tim kiem; bo loai khong phai comment
+ANNOT_SKIP = {"/Link", "/Widget", "/Popup"}
+ANNOT_SKIP_AUTHOR = {"AutoCAD SHX Text"}  # AutoCAD tu sinh khi xuat PDF, khong phai comment
 IMG_EXT = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".webp"}
 THUMB = 640
 T0 = time.time()
@@ -76,7 +81,10 @@ def save_json(p, obj, compact=False):
 
 def pdf_pages(path):
     out = subprocess.run(["pdfinfo", str(path)], capture_output=True, text=True, errors="ignore").stdout
-    n = int(re.search(r"Pages:\s+(\d+)", out).group(1))
+    m = re.search(r"Pages:\s+(\d+)", out)
+    if not m:  # PDF hong / 0 byte -> de thanh link
+        raise ValueError("khong doc duoc PDF")
+    n = int(m.group(1))
     sizes = []
     # kich thuoc tung trang
     out = subprocess.run(["pdfinfo", "-f", "1", "-l", str(n), str(path)], capture_output=True, text=True,
@@ -124,6 +132,51 @@ def render_pdf_page(pdf, pageno, size_pt, outdir):
         with Image.open(str(base) + ".png") as im:
             save_webp(im, full, thumb)
     return True
+
+
+def annot_words(pdf, npages):
+    """Chu trong ghi chu PDF (FreeText, Square, Stamp...) theo trang, dang [x0,y0,x1,y1,tu] chuan hoa 0..1
+    theo trang dang hien (da xoay), giong pdftotext -bbox. Moi tu cua 1 ghi chu lay khung cua ghi chu do.
+    Tra ve None neu may khong co pypdf."""
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        return None
+    pages = [[] for _ in range(npages)]
+    try:
+        r = PdfReader(str(pdf))
+        for i, pg in enumerate(r.pages[:npages]):
+            annots = pg.get("/Annots")
+            if not annots:
+                continue
+            cb = [float(v) for v in (pg.cropbox or pg.mediabox)]
+            cx0, cy0, cx1, cy1 = min(cb[0], cb[2]), min(cb[1], cb[3]), max(cb[0], cb[2]), max(cb[1], cb[3])
+            W, H = (cx1 - cx0) or 1, (cy1 - cy0) or 1
+            rot = int(pg.get("/Rotate", 0) or 0) % 360
+            for a in annots:
+                try:
+                    a = a.get_object()
+                    if a.get("/Subtype") in ANNOT_SKIP or str(a.get("/T", "")) in ANNOT_SKIP_AUTHOR:
+                        continue
+                    txt = str(a.get("/Contents") or "").strip()
+                    rect = a.get("/Rect")
+                    if not txt or not rect:
+                        continue
+                    x0, y0, x1, y1 = (float(v) for v in rect)
+                    pts = []
+                    for x, y in ((x0, y0), (x1, y1)):
+                        u, v = (x - cx0) / W, (cy1 - y) / H
+                        u, v = {0: (u, v), 90: (1 - v, u), 180: (1 - u, 1 - v), 270: (v, 1 - u)}.get(rot, (u, v))
+                        pts.append((min(1, max(0, u)), min(1, max(0, v))))
+                    bx = [round(min(p[0] for p in pts), 4), round(min(p[1] for p in pts), 4),
+                          round(max(p[0] for p in pts), 4), round(max(p[1] for p in pts), 4)]
+                    for w in txt.split():
+                        pages[i].append(bx + [w])
+                except Exception:
+                    continue
+    except Exception as e:
+        log(f"  (khong doc duoc ghi chu: {pdf.name}: {e})")
+    return pages
 
 
 def parse_bbox_html(xhtml):
@@ -227,13 +280,17 @@ def main():
         key = f"{f['path']}|{f['size']}|{f['mtime']}"
         c = cache.get(key)
         if not c:
-            c = {"md5": md5(root / f["path"])}
-            if f["ext"] == ".pdf":
-                n, sizes = pdf_pages(root / f["path"])
-                c.update(pages=n, sizes=[[round(w, 1), round(h, 1)] for w, h in sizes])
-            else:
-                with Image.open(root / f["path"]) as im:
-                    c.update(pages=1, px=list(im.size))
+            try:
+                c = {"md5": md5(root / f["path"])}
+                if f["ext"] == ".pdf":
+                    n, sizes = pdf_pages(root / f["path"])
+                    c.update(pages=n, sizes=[[round(w, 1), round(h, 1)] for w, h in sizes])
+                else:
+                    with Image.open(root / f["path"]) as im:
+                        c.update(pages=1, px=list(im.size))
+            except Exception as e:  # file hong (vd PDF 0 byte): de lai thanh link
+                log(f"  bo qua file hong: {f['path']} ({e})")
+                continue
             cache[key] = c
         f.update(c)
     cache = {f"{f['path']}|{f['size']}|{f['mtime']}": {k: f[k] for k in ("md5", "pages", "sizes", "px") if k in f}
@@ -265,19 +322,33 @@ def main():
             if not (bd / "pages" / d["id"] / f"p{p:03d}_t.webp").exists()
             or (d["kind"] == "pdf" and max(d["sizes"][p - 1]) / 72 * 150 > 2400 * 1.1)]
     log(f"render: con {len(todo)} trang")
-    for d, p in todo:
-        if over(a.budget):
-            log("HET GIO o buoc render")
-            sys.exit(3)
+
+    def render_one(dp):
+        d, p = dp
         od = bd / "pages" / d["id"]
-        od.mkdir(parents=True, exist_ok=True)
-        if d["kind"] == "pdf":
-            render_pdf_page(root / d["path"], p, d["sizes"][p - 1], od)
-        else:
-            with Image.open(root / d["path"]) as im:
-                im.thumbnail((6000, 6000))
-                save_webp(im, od / "p001.webp", od / "p001_t.webp")
-        log(f"  {d['id']} p{p}")
+        try:
+            if d["kind"] == "pdf":
+                render_pdf_page(root / d["path"], p, d["sizes"][p - 1], od)
+            else:
+                with Image.open(root / d["path"]) as im:
+                    im.thumbnail((6000, 6000))
+                    save_webp(im, od / "p001.webp", od / "p001_t.webp")
+            return f"  {d['id']} p{p}"
+        except Exception as e:  # 1 trang loi khong lam dung ca lan dung
+            return f"  LOI {d['id']} p{p}: {e}"
+
+    for d in docs.values():
+        (bd / "pages" / d["id"]).mkdir(parents=True, exist_ok=True)
+    # dung song song (moi trang 1 tien trinh pdftoppm); toi da 8 de khong ton bo nho voi ban ve kho lon
+    from concurrent.futures import ThreadPoolExecutor
+    nj = max(1, min(a.jobs, 8))
+    with ThreadPoolExecutor(nj) as ex:
+        for i in range(0, len(todo), nj * 4):
+            if over(a.budget):
+                log("HET GIO o buoc render")
+                sys.exit(3)
+            for msg in ex.map(render_one, todo[i:i + nj * 4]):
+                log(msg)
 
     # 5. trich chu
     for d in docs.values():
@@ -313,6 +384,29 @@ def main():
                     log(f"  OCR {d['id']} p{p}")
         pages = [load_json(od / f"p{p:03d}.v2.json", []) for p in range(1, d["pages"] + 1)]
         save_json(tp, {"scanned": True, "pages": pages}, compact=True)
+
+    # 5b. chu trong ghi chu PDF (comment) -> them vao chu cua trang de tim kiem / to sang dung cho comment
+    nann = 0
+    for d in docs.values():
+        if d["kind"] != "pdf":
+            continue
+        tp = bd / "text" / f"{d['id']}.json"
+        t = load_json(tp, None)
+        if t is None or t.get("ann"):
+            continue
+        aw = annot_words(root / d["path"], d["pages"])
+        if aw is None:  # may khong co pypdf: bo qua buoc nay
+            break
+        pages = t.get("pages", [])
+        pages += [[] for _ in range(d["pages"] - len(pages))]
+        for i, w in enumerate(aw):
+            if w:
+                pages[i] = pages[i] + w
+                nann += len(w)
+        t.update(pages=pages, ann=1)
+        save_json(tp, t, compact=True)
+    if nann:
+        log(f"ghi chu PDF: them {nann} tu")
 
     # 6. bo cuc (don vi: mm)
     gmap = {g["id"]: g for g in cfg["groups"]}
@@ -362,8 +456,11 @@ def main():
                               "size": l["size"]})
             y += ((len(gl) - 1) // cols + 1) * (CH + 12) + 40
             gw = max(gw, cols * (CW + 12))
-        groups_out.append({"id": g["id"], "title": g["title"], "color": g.get("color", "#64748b"),
-                           "x": 0, "y": Y, "w": round(gw + 80), "h": round(y - Y + 40)})
+        go = {"id": g["id"], "title": g["title"], "color": g.get("color", "#64748b"),
+              "x": 0, "y": Y, "w": round(gw + 80), "h": round(y - Y + 40)}
+        if g.get("col"):  # cot cua app ma nhom nay dung (vd APPR, DWG, SPEC, OTH)
+            go["col"] = g["col"]
+        groups_out.append(go)
         spans.append((i0, len(items)))
         Y = y + 260
     # xep nhom thanh cot (masonry) cho de nhin tong the
@@ -381,6 +478,8 @@ def main():
 
     board = {"version": 1, "project": root.name, "generated": time.strftime("%Y-%m-%d %H:%M"),
              "units": "mm", "groups": groups_out, "items": items,
+             # cot rieng cua du an (khai trong groups.json "cols": [{id, title, match}]) - app dat truoc cac cot chung
+             "cols": [c for c in cfg.get("cols", []) if isinstance(c, dict) and c.get("id")],
              "docs": {d["id"]: {k: d[k] for k in ("name", "path", "pages", "group", "dupes", "scanned", "kind")}
                       for d in docs.values()}}
     save_json(bd / "board.json", board, compact=True)

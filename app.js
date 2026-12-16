@@ -1622,7 +1622,17 @@ var filesDone = false; // danh sách file trên Drive đã về
 let files = [], origDone = false, docsAll = {}, SETS = new Map(), coll = {}, pendingIdx = [];
 const docMeta = {}, sheetCache = {}, loadP = new Map(), loadErr = {}, setEls = new Map();
 
+// cột riêng của dự án (khai trong _BOARD/groups.json "cols": [{id, title, match:[regex đường dẫn], w}]),
+// đứng trước các cột chung; file khớp "match" vào cột đó
+const projCols = () => (baseBoard && Array.isArray(baseBoard.cols) ? baseBoard.cols.filter((c) => c && c.id) : []);
+const allBaseCols = () => [...projCols().map((c) => ({ id: c.id, title: c.title || c.id, w: c.w ? c.w * K.colW : undefined, proj: true })), ...BASE_COLS];
+function projColOf(path) {
+  const p = norm(path || "");
+  for (const c of projCols()) for (const m of c.match || []) { try { if (new RegExp(m, "i").test(path) || new RegExp(norm(m), "i").test(p)) return c.id; } catch (e) {} }
+  return "";
+}
 function classify(path, kind) {
+  const pc = projColOf(path); if (pc) return pc;
   const p = norm(path);
   if (/boq|bao gia|du toan|budget|khoi luong|ngan sach/.test(p)) return "BOQ";
   if (kind === "xlsx") return /tien do|schedule|nhan su|danh sach|tracking|theo doi/.test(p) ? "OTH" : "BOQ";
@@ -1655,13 +1665,15 @@ function dwgPackKey(path) {
 function collectSets() {
   const S = new Map(), known = new Set(); let ord = 0;
   const GM = { A: "DWG", F: "DWG", B: "SPEC", C: "OTH", D: "OTH" };
+  // nhóm có khai "col" trong groups.json thì theo cột đó (cố định, không tự chuyển sang PHỐI CẢNH)
+  const gcol = (gid) => { const g = (baseBoard.groups || []).find((x) => x.id === gid); return (g && g.col) || ""; };
   docsAll = clone(baseBoard.docs);
   const byName = new Map();
   for (const [bid, d] of Object.entries(baseBoard.docs)) { known.add(d.path); (d.dupes || []).forEach((p) => known.add(typeof p === "string" ? p : p.path)); if (d.kind !== "img") byName.set(d.name.toLowerCase(), { id: bid, size: null }); }
   for (const it of baseBoard.items) {
     if (it.type !== "page") continue;
     const d = baseBoard.docs[it.doc]; let s = S.get(it.doc);
-    if (!s) S.set(it.doc, s = { id: it.doc, title: d.name, path: d.path, kind: "pdf", pre: true, col: GM[d.group] || classify(d.path, "pdf"), ord: ord++, pages: [] });
+    if (!s) { const fc = gcol(d.group) || projColOf(d.path); S.set(it.doc, s = { id: it.doc, title: d.name, path: d.path, kind: "pdf", pre: true, col: fc || GM[d.group] || classify(d.path, "pdf"), fixed: !!fc, ord: ord++, pages: [] }); }
     s.pages.push({ page: it.page, w: it.w, h: it.h, src: it.src, thumb: it.thumb });
   }
   const addFile = (path, size, mt, isNew) => {
@@ -1686,14 +1698,15 @@ function collectSets() {
     if (it.type !== "link") continue;
     if (/^xls/i.test(it.ext)) { addFile(it.path, it.size || 0, "", false); continue; }
     const g = baseBoard.groups.find((g2) => it.x >= g2.x && it.x <= g2.x + g2.w && it.y >= g2.y && it.y <= g2.y + g2.h);
-    const col = (g && GM[g.id]) || "OTH", id = "att-" + col;
+    const col = projColOf(it.path) || (g && (g.col || GM[g.id])) || "OTH", id = "att-" + col;
     if (!att[id]) S.set(id, att[id] = { id, title: "Tệp đính kèm (CAD, ZIP…)", kind: "links", col, ord: 5000 + ord++, links: [] });
     att[id].links.push(it);
   }
   for (const f of [...files].sort((a, b) => a.path.localeCompare(b.path))) addFile(f.path, f.size, f.mt, true);
   // bộ WBS dùng làm phối cảnh -> cột PHỐI CẢNH (trừ SPEC)
   const pd = wbsPerspDocs();
-  for (const s of S.values()) if (s.kind === "pdf" && s.col !== "SPEC" && (pd.has(s.id) || (s.path && isPerspPath(s.path)))) s.col = "PERSP";
+  const pcs = new Set(projCols().map((c) => c.id));
+  for (const s of S.values()) if (s.kind === "pdf" && !s.fixed && !pcs.has(s.col) && s.col !== "SPEC" && (pd.has(s.id) || (s.path && isPerspPath(s.path)))) s.col = "PERSP";
   // cột BẢN VẼ: các bộ cùng một gói DD đứng liền nhau, xếp theo mã khu; trong gói: bộ chính trước, "Dwg Schedule" sau
   const dw = [...S.values()].filter((s) => s.col === "DWG").map((s) => ({ s, k: dwgPackKey(s.path || s.title || ""), sch: /schedule|issue record/i.test(s.title || "") ? 1 : 0 }));
   dw.sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0) || a.sch - b.sch || a.s.ord - b.s.ord);
@@ -1711,9 +1724,9 @@ function normL(l) {
 }
 function hasLayout(d) { const l = d && d.layout; return !!l && l.v === 2 && (Object.keys(l.cols || {}).length + (l.extra || []).length + (l.colOrder || []).length + Object.keys(l.sets || {}).length + Object.keys(l.o || {}).length + (l.hide || []).length + (l.hideSets || []).length) > 0; }
 function colList() {
-  const l = L || normL(null), ids = [...BASE_COLS.map((c) => c.id), ...l.extra.map((c) => c.id)];
+  const BC = allBaseCols(), l = L || normL(null), ids = [...BC.map((c) => c.id), ...l.extra.map((c) => c.id)];
   const order = l.colOrder.filter((id) => ids.includes(id)); for (const id of ids) if (!order.includes(id)) order.push(id);
-  return order.map((id) => { const b = BASE_COLS.find((c) => c.id === id), x = b || l.extra.find((c) => c.id === id), o = l.cols[id] || {}; return { id, title: o.title || x.title, w: o.w || x.w || K.colW, base: !!b }; });
+  return order.map((id) => { const b = BC.find((c) => c.id === id), x = b || l.extra.find((c) => c.id === id), o = l.cols[id] || {}; return { id, title: o.title || x.title, w: o.w || x.w || K.colW, base: !!b }; });
 }
 const setColOf = (s, cols) => { const o = L && L.sets[s.id]; return o && cols.some((c) => c.id === o.col) ? o.col : s.col; };
 const ordOf = (s) => { const o = L && L.sets[s.id]; return o && o.ord != null ? o.ord : s.ord; };

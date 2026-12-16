@@ -1040,7 +1040,7 @@ function openWbsPkg(id, noFocus) {
     }
   }
   const cad = uniq(its.flatMap((it) => it.files || []), (f2) => f2.path);
-  if (cad.length) { B.appendChild(el("h4", null, "File CAD")); for (const f2 of cad) B.appendChild(row(f2.label, f2.path.split("/").pop(), () => { const u = src.openUrl(f2.path); if (u) window.open(u, "_blank"); else status("Chưa tìm thấy file trên Drive", 3000); })); }
+  if (cad.length) { B.appendChild(el("h4", null, "File CAD")); for (const f2 of cad) B.appendChild(row(f2.label, f2.path.split("/").pop(), () => { const u = src.openUrl(f2.path); if (u) window.open(u, "_blank"); else status("Chưa tìm thấy file trên Drive", 3000); })).appendChild(cpBtn(f2.path, "v")); }
   B.appendChild(el("h4", null, "Rà soát gói"));
   for (const [k, lab] of CHK) {
     const l = el("label"), c = el("input"); c.type = "checkbox"; c.checked = !!st.chk[k]; c.disabled = !me;
@@ -1115,7 +1115,7 @@ function openWbsItem(id, noFocus) {
   }
   if (it.files.length) {
     B.appendChild(el("h4", null, "File CAD"));
-    for (const f2 of it.files) B.appendChild(linkRow(null, f2.label, f2.path.split("/").pop(), () => { const u = src.openUrl(f2.path); if (u) window.open(u, "_blank"); else status("Chưa tìm thấy file trên Drive", 3000); }));
+    for (const f2 of it.files) B.appendChild(linkRow(null, f2.label, f2.path.split("/").pop(), () => { const u = src.openUrl(f2.path); if (u) window.open(u, "_blank"); else status("Chưa tìm thấy file trên Drive", 3000); })).appendChild(cpBtn(f2.path, "v"));
   }
   B.appendChild(el("h4", null, "Rà soát"));
   for (const [k, lab] of CHK) {
@@ -1812,7 +1812,7 @@ function build() {
     if (st.s.isNew) h.appendChild(el("span", "new", "MỚI"));
     h.appendChild(el("small", null, infoText(st)));
     const bs = el("span", "sb");
-    if (st.s.path) bs.appendChild(B(null, "📂", "Mở file gốc trên Drive", () => openPath(st.s.path)));
+    if (st.s.path) { bs.appendChild(B(null, "📂", "Mở file gốc trên Drive", () => openPath(st.s.path))); bs.appendChild(cpBtn(st.s.path)); }
     bs.appendChild(B("eo danger", "✕", "Gỡ bộ này khỏi bảng (khôi phục được)", () => removeSet(st.id)));
     h.appendChild(bs); d.appendChild(h);
     if (!st.collapsed && st.state !== "ok") d.appendChild(el("div", "ph", st.state === "err" ? "⚠ Không đọc được file: " + loadErr[st.id] : "Đang tải " + (st.s.kind === "xlsx" ? "Excel" : st.s.kind === "img" ? "ảnh" : "PDF") + "…"));
@@ -1838,6 +1838,7 @@ function build() {
       d.dataset.path = it.path; d.dataset.k = k; d.title = it.path + "\n(bấm để mở)";
       if (origDone && src.has && !src.has(it.path)) d.classList.add("nf");
       d.appendChild(el("span", "ext " + it.ext, it.ext)); d.appendChild(el("span", "nm", it.name));
+      d.appendChild(cpBtn(it.path, "cp"));
       d.addEventListener("click", () => { if (editMode) return; openPath(it.path); });
       world.appendChild(d); nodeEls.set(k, { it, el: d });
     }
@@ -1846,6 +1847,36 @@ function build() {
   buildToc(); apply();
 }
 function openPath(p) { const u = src.openUrl(p); if (u) window.open(u, "_blank"); else status("Chưa tìm thấy file trên Drive (đang đồng bộ?)", 4000); }
+/* 📋 đường dẫn file trên máy (Google Drive cho máy tính): chép vào clipboard để dán vào Explorer / Win + R,
+   mở bằng chương trình trên máy (trang web không được tự mở file trên máy). Thư mục dự án trên máy mỗi người
+   một khác: hỏi 1 lần, nhớ theo tên dự án trong trình duyệt; Shift + bấm để đổi. */
+const CP_TIP = "Chép đường dẫn file trên máy – dán vào Explorer hoặc Win + R để mở bằng chương trình trên máy\n(Shift + bấm: đổi thư mục dự án trên máy)";
+const rootKey = () => "pb_root:" + ((baseBoard && baseBoard.project) || "");
+function localRoot(ask) {
+  let r = ""; try { r = localStorage.getItem(rootKey()) || ""; } catch (e) {}
+  if (r && !ask) return r;
+  const name = (baseBoard && baseBoard.project) || "TEN DU AN";
+  const v = prompt("Thư mục của dự án này trên máy bạn (Google Drive cho máy tính)?\nMở thư mục dự án trong Explorer, chép dòng địa chỉ rồi dán vào đây.\nVí dụ: G:\\My Drive\\" + name, r);
+  if (v == null) return "";
+  r = v.trim().replace(/^"+|"+$/g, "").trim().replace(/[\\/]+$/, "");
+  if (!r) return "";
+  try { localStorage.setItem(rootKey(), r); } catch (e) {}
+  return r;
+}
+function localPathOf(root, p) { const sep = root.includes("\\") || /^[a-zA-Z]:/.test(root) ? "\\" : "/"; return root + sep + String(p).split("/").join(sep); }
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
+  const ta = document.createElement("textarea"); ta.value = t; ta.style.cssText = "position:fixed;left:-999px;top:0"; document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+  ta.remove(); return ok;
+}
+async function copyLocalPath(p, ask) {
+  const r = localRoot(ask); if (!r) return;
+  const full = localPathOf(r, p);
+  if (await copyText(full)) status("Đã chép: " + full + " — dán vào Explorer hoặc Win + R để mở", 7000);
+  else status("Đã nhớ thư mục dự án trên máy – bấm 📋 lần nữa để chép đường dẫn", 6000);
+}
+const cpBtn = (p, cls) => { const b = el("button", cls || null, "📋"); b.title = CP_TIP; b.onclick = (e) => { e.stopPropagation(); copyLocalPath(p, e.shiftKey); }; return b; };
 function buildToc() {
   const toc = $("#toc"); toc.innerHTML = "";
   for (const g of board.groups) {
@@ -2113,6 +2144,7 @@ function renderSelBar() {
   if (pk.length === 1) {
     btn("🔍", "Phóng to trang này", () => { const n = nodeEls.get(pk[0]); if (n) focusRect(n.it, 0.04); });
     btn("📂 File gốc", "Mở file gốc trên Drive", () => { const d = board.docs[pk[0].split("#")[0]]; if (d) openPath(d.path); });
+    btn("📋 Trên máy", CP_TIP, (e) => { const d = board.docs[pk[0].split("#")[0]]; if (d) copyLocalPath(d.path, e.shiftKey); });
   }
   if (pk.length) {
     const sw = el("span", "sw");

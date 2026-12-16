@@ -3,15 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<title>Project Board</title>
-<link rel="stylesheet" href="style.css?v=17">
+<title>VL- Projects INFOR</title>
+<link rel="stylesheet" href="style.css?v=18">
 <script src="config.js?v=7"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
 <header id="top">
   <button id="btnSide" title="Danh mục (\)">☰</button>
-  <b id="projName">Project Board</b>
+  <b id="brand">VL- Projects INFOR</b>
+  <select id="projSel" title="Chọn dự án"><option>…</option></select>
   <div id="searchWrap">
     <input id="q" type="search" placeholder="Tìm trong tài liệu… (Ctrl+F)" autocomplete="off">
     <span id="qInfo"></span>
@@ -78,7 +79,7 @@
   <div id="marq" class="hidden"></div>
   <div id="guides"></div>
   <div id="empty">
-    <h2>Project Board</h2>
+    <h2>VL- Projects INFOR</h2>
     <p id="emptyMsg">Đăng nhập Google để mở bảng.</p>
     <div id="folderBox" class="hidden">
       <p>Dán link thư mục dự án trên Google Drive (thư mục có chứa <code>_BOARD</code>):</p>
@@ -90,6 +91,6 @@
 <div id="status"></div>
 <div id="zoomInfo"></div>
 <script src="lib/pdf.min.js?v=7"></script>
-<script src="app.js?v=26"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>

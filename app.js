@@ -258,8 +258,9 @@ async function openBoard() {
   status("Đang tải bố cục…", 0);
   baseBoard = await src.json("_BOARD/board.json"); L = null; layoutOwner = "base";
   try { coll = JSON.parse(localStorage.getItem("pb_coll") || "{}"); } catch (e) { coll = {}; }
-  $("#projName").textContent = baseBoard.project;
-  document.title = baseBoard.project + " – Project Board";
+  if (src.kind === "drive") rememberProject(src.key, baseBoard.project);
+  renderProjSel();
+  document.title = baseBoard.project + " – " + APP_NAME;
   rebuildBoard();
   fitAll();
   status(`Đã mở: ${Object.keys(board.docs).length} tài liệu, ${board.items.filter((i) => i.type === "page").length} trang`);
@@ -2754,8 +2755,59 @@ async function cropDone(d) {
 }
 
 
+/* ---------------- ô chọn dự án ----------------
+   Một app dùng chung cho mọi dự án; mỗi dự án là 1 thư mục Drive có _BOARD. Trình duyệt nhớ các dự án đã mở
+   (localStorage pb_projects = [{id, name}]); chọn dự án khác → mở lại app với ?folder=<id> của dự án đó. */
+const APP_NAME = "VL- Projects INFOR";
+let wantFolder = ""; // dự án theo link / lần mở trước, khi chưa đăng nhập
+function knownProjects() { try { const a = JSON.parse(localStorage.getItem("pb_projects") || "[]"); return Array.isArray(a) ? a.filter((p) => p && p.id) : []; } catch (e) { return []; } }
+function saveProjects(a) { try { localStorage.setItem("pb_projects", JSON.stringify(a)); } catch (e) {} }
+function rememberProject(id, name) {
+  if (!id) return;
+  const a = knownProjects(), p = a.find((x) => x.id === id);
+  if (p) { if (!name || p.name === name) return; p.name = name; } else a.push({ id, name: name || id });
+  saveProjects(a);
+}
+function renderProjSel() {
+  const s = $("#projSel"); if (!s) return;
+  const local = src && src.kind === "local", cur = src && src.kind === "drive" ? src.key : (local ? "" : wantFolder);
+  const list = knownProjects().sort((a, b) => String(a.name).localeCompare(String(b.name), "vi"));
+  s.innerHTML = "";
+  const add = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; s.appendChild(o); };
+  if (local) add("", (baseBoard && baseBoard.project) || "Thử trên máy");
+  else {
+    if (!cur) add("", "— Chọn dự án —");
+    else if (!list.some((p) => p.id === cur)) add(cur, (baseBoard && baseBoard.project) || "Đang mở dự án…");
+    list.forEach((p) => add(p.id, p.name));
+    add("+", "＋ Mở dự án khác (dán link Drive)…");
+    if (cur && list.length > 1) add("-", "✕ Bỏ dự án đang mở khỏi danh sách");
+  }
+  s.disabled = local;
+  s.value = cur; s.dataset.cur = cur;
+}
+function openProject(id) {
+  try { localStorage.setItem("pb_folder", id); } catch (e) {}
+  const u = new URL(location.href); u.searchParams.set("folder", id); location.href = u.toString();
+}
+$("#projSel").onchange = () => {
+  const s = $("#projSel"), v = s.value, cur = s.dataset.cur || "";
+  s.value = cur; s.blur();
+  if (v === "+") {
+    const t = prompt("Dán link thư mục dự án trên Google Drive (thư mục có chứa _BOARD):", "");
+    if (t == null || !t.trim()) return;
+    const id = folderIdFrom(t.trim());
+    if (!id) return status("Link thư mục không hợp lệ", 3000);
+    if (id !== cur) openProject(id);
+  } else if (v === "-") {
+    const p = knownProjects().find((x) => x.id === cur);
+    if (!confirm("Bỏ \"" + ((p && p.name) || cur) + "\" khỏi danh sách dự án trên máy này?\n(Chỉ bỏ khỏi ô chọn, không xoá gì trên Drive. Mở lại link của dự án là có lại.)")) return;
+    saveProjects(knownProjects().filter((x) => x.id !== cur)); renderProjSel();
+  } else if (v && v !== cur) openProject(v);
+};
+
 /* ---------------- khởi động ---------------- */
 function start() {
+  renderProjSel();
   const local = params.get("local");
   if (local) { me = { email: "local@test", name: "Thử nghiệm" }; $("#btnLogin").classList.add("hidden"); src = LocalSource(local); openBoard().catch((e) => fail(e.message)); return; }
   const wait = () => { if (window.google && google.accounts) { initAuth(); afterAuthReady(); } else setTimeout(wait, 100); };
@@ -2763,10 +2815,11 @@ function start() {
 }
 function afterAuthReady() {
   const fid = folderIdFrom(params.get("folder") || localStorage.getItem("pb_folder") || CFG.defaultFolder || "");
+  wantFolder = fid; renderProjSel();
   const go = (id) => {
     localStorage.setItem("pb_folder", id);
     if (params.get("folder") !== id) { const u = new URL(location.href); u.searchParams.set("folder", id); history.replaceState(null, "", u); }
-    src = DriveSource(id);
+    src = DriveSource(id); renderProjSel();
     ensureToken().then(openBoard).catch((e) => fail(e.message));
   };
   $("#folderGo").onclick = () => { const id = folderIdFrom($("#folderInput").value.trim()); if (!id) return status("Link thư mục không hợp lệ", 3000); go(id); };

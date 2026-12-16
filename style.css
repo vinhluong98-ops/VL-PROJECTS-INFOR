@@ -4,7 +4,9 @@ button{font:inherit;cursor:pointer;border:1px solid #cbd5e1;background:#fff;bord
 button:hover{background:#f1f5f9}
 button.on{background:#1e293b;color:#fff;border-color:#1e293b}
 #top{position:fixed;top:0;left:0;right:0;height:48px;display:flex;align-items:center;gap:10px;padding:0 10px;background:#fff;border-bottom:1px solid #e2e8f0;z-index:20}
-#projName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px}
+#brand{white-space:nowrap;color:#0f172a}
+#projSel{font:inherit;font-weight:600;border:1px solid #cbd5e1;border-radius:6px;padding:3px 4px;max-width:260px;background:#fff;text-overflow:ellipsis}
+#projSel:disabled{opacity:1;color:inherit;border-color:transparent;appearance:none;-webkit-appearance:none}
 #searchWrap{flex:1;display:flex;align-items:center;gap:8px;max-width:560px}
 #q{flex:1;padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}
 #qInfo{color:#64748b;font-size:12px;white-space:nowrap}
@@ -62,7 +64,7 @@ button.on{background:#1e293b;color:#fff;border-color:#1e293b}
 #status{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);background:#1e293b;color:#fff;padding:6px 12px;border-radius:8px;font-size:13px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none}
 #status.show{opacity:.92}
 #zoomInfo{position:fixed;right:10px;bottom:10px;font-size:11px;color:#64748b;z-index:10}
-@media (max-width:700px){#projName,#qInfo,#user{display:none}#results,#side{width:100%}}
+@media (max-width:700px){#brand,#qInfo,#user{display:none}#projSel{max-width:130px}#results,#side{width:100%}}
 
 /* ---- WBS Dictionary ---- */
 #sideTabs{display:flex;gap:4px;margin-bottom:8px;position:sticky;top:-8px;background:#fff;padding:8px 0 4px;z-index:2}

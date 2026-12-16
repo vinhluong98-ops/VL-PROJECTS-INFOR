@@ -1,6 +1,8 @@
-# Project Board
+# VL- Projects INFOR
 
 Bảng xem tài liệu dự án từ Google Drive: trang PDF dàn theo nhóm, ô link mở file gốc (DWG, Excel…), tìm kiếm toàn văn (kể cả bản scan đã OCR), ghi chú dùng chung cho cả nhóm.
+
+Một app dùng chung cho mọi dự án: mỗi dự án là một thư mục Drive có `_BOARD/` riêng, mở bằng link `?folder=<ID thư mục>` hoặc chọn ở ô chọn dự án trên thanh trên cùng (trình duyệt nhớ các dự án đã mở). Sửa app một lần là mọi dự án đều có.
 
 ## Cách hoạt động
 1. `tools/build_board.py` chạy trên máy có thư mục dự án (Drive for desktop):
@@ -10,7 +12,7 @@ Bảng xem tài liệu dự án từ Google Drive: trang PDF dàn theo nhóm, ô
    Tạo `_BOARD/` trong thư mục dự án: `board.json` (bố cục), `index.json` (chữ từng trang), `pages/` (ảnh trang), `text/` (vị trí chữ để tô sáng), `groups.json` (quy tắc chia nhóm — sửa được).
    Cần: Python 3 + Pillow, poppler-utils (pdftoppm, pdftotext, pdfinfo), tesseract + gói tiếng Việt (vie).
 2. Drive tự đồng bộ `_BOARD` lên mạng.
-3. Mở app → đăng nhập Google → dán link thư mục dự án. Link chia sẻ cho nhóm: `.../?folder=<ID thư mục>`.
+3. Mở app → đăng nhập Google → dán link thư mục dự án (hoặc ô chọn dự án → ＋ Mở dự án khác). Link chia sẻ cho nhóm: `.../?folder=<ID thư mục>`.
 
 ## Cấu hình
 `config.js` → `clientId` (OAuth Client ID, loại Web application, origin = địa chỉ GitHub Pages).
